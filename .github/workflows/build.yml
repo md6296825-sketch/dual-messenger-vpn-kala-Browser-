@@ -1,0 +1,58 @@
+name: Build Dual Messenger VPN Kala Browser APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Extract project ZIP
+        run: |
+          ZIP_FILE=$(ls *.zip 2>/dev/null | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: No .zip file found in repository root."
+            exit 1
+          fi
+          unzip -o "$ZIP_FILE"
+          ls -la
+
+      - name: Verify gradlew
+        run: |
+          if [ ! -f ./gradlew ]; then
+            echo "ERROR: gradlew not found after extracting ZIP."
+            exit 1
+          fi
+          chmod +x gradlew
+
+      - name: Prepare debug keystore if missing
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v -keystore debug.keystore \
+              -storepass android -keypass android \
+              -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dual-messenger-vpn-kala-browser-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
